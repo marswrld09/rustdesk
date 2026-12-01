@@ -2,6 +2,9 @@ name: Windows-only build
 
 on:
   workflow_dispatch:
+  push:
+    branches: [cursor/remove-screen-protection-5940]
+    paths: ['.github/workflows/windows-only.yml']
 
 env:
   SCITER_RUST_VERSION: "1.75"
