@@ -685,8 +685,13 @@ impl VideoQoS {
             .1
     }
 
-    // Lowest ratio the latest quality allows: keeps about 1Mbps at high resolutions.
+    // Lowest bitrate ratio for the selected quality.
+    // Best holds the codec table's native rate (ratio 1.0, about 2.1 Mbps at
+    // 1080p). Past that floor, congestion lowers the frame rate instead of
+    // softening the picture. Other presets keep a higher absolute floor than
+    // the old 0.1 ratio so a weak link cannot collapse them to a blur.
     fn min_ratio(&self) -> f32 {
+        const QUALITY_FLOOR: f32 = 0.25;
         let current_bitrate = self.bitrate();
         let ratio_1mbps = if current_bitrate > 0 {
             Some((self.ratio * 1000.0 / current_bitrate as f32).max(BR_MIN_HIGH_RESOLUTION))
@@ -694,15 +699,7 @@ impl VideoQoS {
             None
         };
         match self.latest_quality() {
-            Quality::Best => {
-                let mut min = BR_BEST / 2.5;
-                if let Some(ratio_1mbps) = ratio_1mbps {
-                    if min > ratio_1mbps {
-                        min = ratio_1mbps;
-                    }
-                }
-                min.max(BR_MIN)
-            }
+            Quality::Best => 1.0,
             Quality::Balanced => {
                 let mut min = (BR_BALANCED / 2.0).min(0.4);
                 if let Some(ratio_1mbps) = ratio_1mbps {
@@ -710,9 +707,9 @@ impl VideoQoS {
                         min = ratio_1mbps;
                     }
                 }
-                min.max(BR_MIN_HIGH_RESOLUTION)
+                min.max(QUALITY_FLOOR)
             }
-            Quality::Low | Quality::Custom(_) => BR_MIN_HIGH_RESOLUTION,
+            Quality::Low | Quality::Custom(_) => QUALITY_FLOOR,
         }
     }
 

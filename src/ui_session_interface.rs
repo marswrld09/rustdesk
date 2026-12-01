@@ -264,7 +264,7 @@ impl<T: InvokeUiSession> Session<T> {
     }
 
     pub fn get_image_quality(&self) -> String {
-        self.lc.read().unwrap().image_quality.clone()
+        self.lc.read().unwrap().effective_image_quality()
     }
 
     pub fn get_custom_image_quality(&self) -> Vec<i32> {
