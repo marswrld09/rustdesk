@@ -6,6 +6,9 @@ import 'package:get/get.dart';
 
 export 'common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 
+/// Privacy mode / screen blackout is removed in this build.
+bool screenProtectionEnabled() => false;
+
 const int kMaxVirtualDisplayCount = 4;
 const int kAllVirtualDisplay = -1;
 

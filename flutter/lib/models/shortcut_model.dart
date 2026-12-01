@@ -620,6 +620,7 @@ void registerSessionShortcutActions(
   // mode 2 is on correctly turns mode 1 ON, instead of misreading the
   // "any-mode-active" state as "this-mode-active" and toggling OFF.
   ffi.shortcutModel.register(kShortcutActionPrivacyMode1, () {
+    if (!screenProtectionEnabled()) return;
     if (ffi.ffiModel.pi
             .platformAdditions[kPlatformAdditionsSupportedPrivacyModeImpl] ==
         null) {
@@ -638,6 +639,7 @@ void registerSessionShortcutActions(
     );
   });
   ffi.shortcutModel.register(kShortcutActionPrivacyMode2, () {
+    if (!screenProtectionEnabled()) return;
     final implKey = findPrivacyImpl('privacy_mode_impl_virtual_display_tip');
     if (implKey == null) return;
     if (!checkPrivacyModeAllowed(implKey)) return;

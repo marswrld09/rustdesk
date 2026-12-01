@@ -3266,6 +3266,9 @@ impl LoginConfigHandler {
             })
             .into();
         } else if name == "privacy-mode" {
+            if !crate::privacy_mode::screen_protection_enabled() {
+                return None;
+            }
             // try toggle privacy mode
             option.privacy_mode = (if config.privacy_mode.v {
                 BoolOption::No

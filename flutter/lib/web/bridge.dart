@@ -259,6 +259,9 @@ class RustdeskImpl {
 
   Future<void> sessionToggleOption(
       {required UuidValue sessionId, required String value, dynamic hint}) {
+    if (value == 'privacy-mode') {
+      return Future.value();
+    }
     return Future(
         () => js.context.callMethod('setByName', ['option:toggle', value]));
   }
@@ -268,10 +271,7 @@ class RustdeskImpl {
       required String implKey,
       required bool on,
       dynamic hint}) {
-    return Future(() => js.context.callMethod('setByName', [
-          'toggle_privacy_mode',
-          jsonEncode({'impl_key': implKey, 'on': on})
-        ]));
+    return Future.value();
   }
 
   Future<String?> sessionGetFlutterOption(

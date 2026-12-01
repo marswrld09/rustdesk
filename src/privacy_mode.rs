@@ -37,6 +37,14 @@ pub const TURN_OFF_OTHER_ID: &'static str =
     "Failed to turn off privacy mode that belongs to someone else.";
 pub const NO_PHYSICAL_DISPLAYS: &'static str = "no_need_privacy_mode_no_physical_displays_tip";
 
+/// Hard-off switch for privacy mode. While this returns false the controlled
+/// desktop is never blacked out, physical displays are never disabled for a
+/// session, and the Windows capture-exclusion overlay is never started.
+#[inline]
+pub fn screen_protection_enabled() -> bool {
+    false
+}
+
 pub const PRIVACY_MODE_IMPL_WIN_MAG: &str = "privacy_mode_impl_mag";
 pub const PRIVACY_MODE_IMPL_WIN_EXCLUDE_FROM_CAPTURE: &str =
     "privacy_mode_impl_exclude_from_capture";
@@ -191,6 +199,9 @@ pub fn clear() -> Option<()> {
 
 #[inline]
 pub fn switch(impl_key: &str) {
+    if !screen_protection_enabled() {
+        return;
+    }
     let mut privacy_mode_lock = PRIVACY_MODE.lock().unwrap();
     if let Some(privacy_mode) = privacy_mode_lock.as_ref() {
         if privacy_mode.get_impl_key() == impl_key {
@@ -226,6 +237,9 @@ pub fn prepare_virtual_display(
     impl_key: &str,
     conn_id: i32,
 ) -> ResultType<Option<oneshot::Receiver<ResultType<Option<u32>>>>> {
+    if !screen_protection_enabled() {
+        return Ok(None);
+    }
     const LOG_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
     if get_supported_impl(impl_key) != PRIVACY_MODE_IMPL_WIN_VIRTUAL_DISPLAY
         || !crate::virtual_display_manager::is_amyuni_idd()
@@ -260,6 +274,9 @@ pub async fn turn_on_privacy(
     conn_id: i32,
     #[cfg(windows)] prepared_display: Option<u32>,
 ) -> Option<ResultType<bool>> {
+    if !screen_protection_enabled() {
+        return Some(Err(anyhow!("Privacy mode is disabled")));
+    }
     #[cfg(windows)]
     if get_supported_impl(impl_key) == PRIVACY_MODE_IMPL_WIN_VIRTUAL_DISPLAY
         && crate::virtual_display_manager::is_amyuni_idd()
@@ -437,6 +454,9 @@ async fn set_privacy_mode_state(
 }
 
 pub fn get_supported_privacy_mode_impl() -> Vec<(&'static str, &'static str)> {
+    if !screen_protection_enabled() {
+        return Vec::new();
+    }
     #[cfg(target_os = "windows")]
     {
         let mut vec_impls = Vec::new();
@@ -520,7 +540,7 @@ pub fn check_privacy_mode_err(
 
 #[inline]
 pub fn is_privacy_mode_supported() -> bool {
-    !DEFAULT_PRIVACY_MODE_IMPL.is_empty()
+    screen_protection_enabled() && !DEFAULT_PRIVACY_MODE_IMPL.is_empty()
 }
 
 #[inline]
@@ -540,4 +560,38 @@ pub fn is_in_privacy_mode() -> bool {
         .as_ref()
         .map(|pm| pm.pre_conn_id() != INVALID_PRIVACY_MODE_CONN_ID)
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn screen_protection_never_turns_on() {
+        assert!(!screen_protection_enabled());
+        assert!(get_supported_privacy_mode_impl().is_empty());
+        assert!(!is_privacy_mode_supported());
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime");
+        let turned_on = runtime.block_on(turn_on_privacy(
+            PRIVACY_MODE_IMPL_WIN_MAG,
+            1,
+            #[cfg(windows)]
+            None,
+        ));
+        assert!(
+            matches!(turned_on, Some(Err(_))),
+            "privacy mode must fail instead of blanking the display, got {turned_on:?}"
+        );
+
+        #[cfg(windows)]
+        {
+            let prepared =
+                prepare_virtual_display(PRIVACY_MODE_IMPL_WIN_VIRTUAL_DISPLAY, 1).expect("prepare");
+            assert!(prepared.is_none());
+        }
+    }
 }
