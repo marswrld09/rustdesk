@@ -1501,7 +1501,7 @@ impl<T: InvokeUiSession> Remote<T> {
     }
 
     async fn send_toggle_privacy_mode_msg(&self, peer: &mut Stream) {
-        if self.handler.is_view_camera() {
+        if !crate::privacy_mode::screen_protection_enabled() || self.handler.is_view_camera() {
             return;
         }
         let lc = self.handler.lc.read().unwrap();

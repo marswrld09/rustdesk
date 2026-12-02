@@ -2960,7 +2960,10 @@ impl LoginConfigHandler {
         if !login_method.is_empty() && !self.set_login_method(login_method) {
             log::warn!("Failed to initialize login method: {}", login_method);
         }
-        let config = self.load_config();
+        let mut config = self.load_config();
+        if Self::migrate_best_quality_default(&mut config) {
+            config.store(&self.id);
+        }
         self.remember = !config.password.is_empty();
         self.config = config;
 
@@ -3266,6 +3269,9 @@ impl LoginConfigHandler {
             })
             .into();
         } else if name == "privacy-mode" {
+            if !crate::privacy_mode::screen_protection_enabled() {
+                return None;
+            }
             // try toggle privacy mode
             option.privacy_mode = (if config.privacy_mode.v {
                 BoolOption::No
@@ -3382,7 +3388,7 @@ impl LoginConfigHandler {
                 return None;
             }
         }
-        let q = self.image_quality.clone();
+        let q = self.effective_image_quality();
         if let Some(q) = self.get_image_quality_enum(&q, ignore_default) {
             msg.image_quality = q.into();
         } else if q == "custom" {
@@ -3447,6 +3453,33 @@ impl LoginConfigHandler {
             self.adapter_luid,
             &self.mark_unsupported,
         )
+    }
+
+    /// One-time move off the old builtin "balanced" default. A saved display
+    /// default, or any later per-peer choice, is left alone.
+    fn migrate_best_quality_default(config: &mut PeerConfig) -> bool {
+        const MIGRATED: &str = "quality-default-v2";
+        if config.options.contains_key(MIGRATED) {
+            return false;
+        }
+        config
+            .options
+            .insert(MIGRATED.to_owned(), "1".to_owned());
+        if crate::ui_interface::stored_user_default_option(keys::OPTION_IMAGE_QUALITY).is_none()
+            && (config.image_quality.is_empty() || config.image_quality == "balanced")
+        {
+            config.image_quality = "best".to_owned();
+        }
+        true
+    }
+
+    /// Quality sent for this peer. Empty means best ("Good image quality").
+    pub fn effective_image_quality(&self) -> String {
+        if self.image_quality.is_empty() {
+            "best".to_owned()
+        } else {
+            self.image_quality.clone()
+        }
     }
 
     /// Parse the image quality option.

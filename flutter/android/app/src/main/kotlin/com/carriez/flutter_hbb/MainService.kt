@@ -167,8 +167,9 @@ class MainService : Service() {
                 }
             }
             "stop_capture" -> {
-                Log.d(logTag, "from rust:stop_capture")
-                stopCapture()
+                // A peer disconnect, including a network drop, must not tear down
+                // the projection. The user stops sharing from the service itself.
+                Log.d(logTag, "from rust:stop_capture ignored; capture stays up")
             }
             "half_scale" -> {
                 val halfScale = arg1.toBoolean()
@@ -199,6 +200,44 @@ class MainService : Service() {
             get() = _isStart
         val isAudioStart: Boolean
             get() = _isAudioStart
+
+        @Volatile
+        private var shareWanted = false
+        @Volatile
+        private var shareLoaded = false
+        @Volatile
+        private var projectionPromptAt = 0L
+
+        fun shareActive(context: Context): Boolean {
+            if (shareLoaded) {
+                return shareWanted
+            }
+            shareWanted = context
+                .getSharedPreferences(KEY_SHARED_PREFERENCES, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SHARE_ACTIVE, false)
+            shareLoaded = true
+            return shareWanted
+        }
+
+        fun setShareWanted(context: Context, active: Boolean) {
+            shareWanted = active
+            shareLoaded = true
+            context
+                .getSharedPreferences(KEY_SHARED_PREFERENCES, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SHARE_ACTIVE, active)
+                .apply()
+            if (active) {
+                SharePersistence.watch(context)
+            } else {
+                SharePersistence.cancel(context)
+            }
+        }
+
+        private fun projectionPromptRecent(): Boolean {
+            val at = projectionPromptAt
+            return at != 0L && SystemClock.elapsedRealtime() - at < 8_000
+        }
     }
 
     private val logTag = "LOG_SERVICE"
@@ -257,9 +296,15 @@ class MainService : Service() {
         FFI.setInputServiceOpen(InputService.isOpen)
 
         createForegroundNotification()
+        if (shareActive(this)) {
+            SharePersistence.watch(this)
+        }
     }
 
     override fun onDestroy() {
+        if (shareActive(this)) {
+            SharePersistence.scheduleRestart(this)
+        }
         checkMediaPermission()
         stopService(Intent(this, FloatingWindowService::class.java))
         super.onDestroy()
@@ -272,6 +317,9 @@ class MainService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         Log.d(logTag, "onTaskRemoved, closing outgoing sessions")
         FFI.closeAllSessions()
+        if (shareActive(this)) {
+            SharePersistence.scheduleRestart(this)
+        }
         super.onTaskRemoved(rootIntent)
     }
 
@@ -346,6 +394,7 @@ class MainService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d("whichService", "this service: ${Thread.currentThread()}")
+        createForegroundNotification()
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACT_INIT_MEDIA_PROJECTION_AND_SERVICE) {
             if (intent.getBooleanExtra(EXT_INIT_FROM_BOOT, false)) {
@@ -358,11 +407,25 @@ class MainService : Service() {
             intent.getParcelableExtra<Intent>(EXT_MEDIA_PROJECTION_RES_INTENT)?.let {
                 replaceMediaProjection(mediaProjectionManager, it)
             } ?: let {
-                Log.d(logTag, "getParcelableExtra intent null, invoke requestMediaProjection")
-                requestMediaProjection()
+                if (!isStart) {
+                    Log.d(logTag, "getParcelableExtra intent null, invoke requestMediaProjection")
+                    requestMediaProjection()
+                }
             }
+        } else if (intent?.action == ACT_KEEP_SHARE_ALIVE) {
+            // Background, boot, and alarm restarts. The projection consent
+            // screen cannot be shown from here; the activity asks on open.
+            if (shareActive(this)) {
+                Log.d(logTag, "keep-alive restart")
+                FFI.startService()
+            } else {
+                stopSelf()
+            }
+        } else if (intent == null && shareActive(this)) {
+            Log.d(logTag, "sticky restart, share was active")
+            FFI.startService()
         }
-        return START_NOT_STICKY // don't use sticky (auto restart), the new service (from auto restart) will lose control
+        return START_STICKY
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -371,6 +434,9 @@ class MainService : Service() {
     }
 
     private fun requestMediaProjection(recovery: Boolean = false) {
+        if (!recovery && projectionPromptRecent()) {
+            return
+        }
         val intent = Intent(this, PermissionRequestTransparentActivity::class.java).apply {
             action = ACT_REQUEST_MEDIA_PROJECTION
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -378,7 +444,13 @@ class MainService : Service() {
                 putExtra(EXT_MEDIA_PROJECTION_RESULT_RECEIVER, mediaProjectionResultReceiver)
             }
         }
-        startActivity(intent)
+        try {
+            startActivity(intent)
+            projectionPromptAt = SystemClock.elapsedRealtime()
+        } catch (e: Exception) {
+            // A sticky restart can be in the background, where Android 10+ blocks the consent UI.
+            Log.w(logTag, "requestMediaProjection failed", e)
+        }
     }
 
     @Synchronized
@@ -445,6 +517,10 @@ class MainService : Service() {
         mediaProjectionCallback = null
         _isReady = false
         checkMediaPermission()
+        if (shareActive(this)) {
+            Log.d(logTag, "projection stopped while share is active, requesting again")
+            requestMediaProjection()
+        }
     }
 
     @Synchronized
@@ -610,6 +686,7 @@ class MainService : Service() {
         captureRestartInVoiceCall = false
         checkMediaPermission()
         _isStart = true
+        setShareWanted(this, true)
         FFI.setFrameRawEnable("video",true)
         MainActivity.rdClipboardManager?.setCaptureStarted(_isStart)
         return true
@@ -672,6 +749,7 @@ class MainService : Service() {
 
     fun destroy() {
         Log.d(logTag, "destroy service")
+        setShareWanted(this, false)
         _isReady = false
         _isAudioStart = false
 

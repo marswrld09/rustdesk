@@ -264,7 +264,7 @@ impl<T: InvokeUiSession> Session<T> {
     }
 
     pub fn get_image_quality(&self) -> String {
-        self.lc.read().unwrap().image_quality.clone()
+        self.lc.read().unwrap().effective_image_quality()
     }
 
     pub fn get_custom_image_quality(&self) -> Vec<i32> {
@@ -402,6 +402,9 @@ impl<T: InvokeUiSession> Session<T> {
     }
 
     pub fn toggle_privacy_mode(&self, impl_key: String, on: bool) {
+        if !crate::privacy_mode::screen_protection_enabled() {
+            return;
+        }
         let mut misc = Misc::new();
         misc.set_toggle_privacy_mode(TogglePrivacyMode {
             impl_key,

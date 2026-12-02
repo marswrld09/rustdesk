@@ -1367,7 +1367,24 @@ pub fn set_user_default_option(key: String, value: String) {
 #[cfg(feature = "flutter")]
 pub fn get_user_default_option(key: String) -> String {
     use hbb_common::config::UserDefaultConfig;
+    if key == keys::OPTION_IMAGE_QUALITY {
+        return stored_user_default_option(&key).unwrap_or_else(|| "best".to_owned());
+    }
     UserDefaultConfig::load().get(&key)
+}
+
+/// A display default the user actually saved. Missing means the builtin
+/// fallback, which this build treats as best image quality.
+pub fn stored_user_default_option(key: &str) -> Option<String> {
+    use hbb_common::config::UserDefaultConfig;
+    let cfg = UserDefaultConfig::load();
+    let value = serde_json::to_value(&cfg).ok()?;
+    let stored = value.get("options")?.get(key)?.as_str()?;
+    if stored.is_empty() {
+        None
+    } else {
+        Some(stored.to_owned())
+    }
 }
 
 pub fn get_fingerprint() -> String {
