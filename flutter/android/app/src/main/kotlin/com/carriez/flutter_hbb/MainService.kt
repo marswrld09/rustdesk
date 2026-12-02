@@ -227,6 +227,11 @@ class MainService : Service() {
                 .edit()
                 .putBoolean(KEY_SHARE_ACTIVE, active)
                 .apply()
+            if (active) {
+                SharePersistence.watch(context)
+            } else {
+                SharePersistence.cancel(context)
+            }
         }
 
         private fun projectionPromptRecent(): Boolean {
@@ -291,9 +296,15 @@ class MainService : Service() {
         FFI.setInputServiceOpen(InputService.isOpen)
 
         createForegroundNotification()
+        if (shareActive(this)) {
+            SharePersistence.watch(this)
+        }
     }
 
     override fun onDestroy() {
+        if (shareActive(this)) {
+            SharePersistence.scheduleRestart(this)
+        }
         checkMediaPermission()
         stopService(Intent(this, FloatingWindowService::class.java))
         super.onDestroy()
@@ -306,6 +317,9 @@ class MainService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         Log.d(logTag, "onTaskRemoved, closing outgoing sessions")
         FFI.closeAllSessions()
+        if (shareActive(this)) {
+            SharePersistence.scheduleRestart(this)
+        }
         super.onTaskRemoved(rootIntent)
     }
 
@@ -398,13 +412,18 @@ class MainService : Service() {
                     requestMediaProjection()
                 }
             }
+        } else if (intent?.action == ACT_KEEP_SHARE_ALIVE) {
+            // Background, boot, and alarm restarts. The projection consent
+            // screen cannot be shown from here; the activity asks on open.
+            if (shareActive(this)) {
+                Log.d(logTag, "keep-alive restart")
+                FFI.startService()
+            } else {
+                stopSelf()
+            }
         } else if (intent == null && shareActive(this)) {
-            // Process was killed. The MediaProjection token died with it.
             Log.d(logTag, "sticky restart, share was active")
             FFI.startService()
-            if (!isStart) {
-                requestMediaProjection()
-            }
         }
         return START_STICKY
     }
