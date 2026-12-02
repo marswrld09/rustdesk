@@ -18,6 +18,8 @@ import android.content.ClipboardManager
 import android.os.Bundle
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -32,6 +34,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.util.DisplayMetrics
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import com.hjq.permissions.XXPermissions
@@ -78,6 +81,7 @@ class MainActivity : FlutterActivity() {
 
     private var isAudioStart = false
     private val audioRecordHandle = AudioRecordHandle(this, { false }, { isAudioStart })
+    private var askedBatteryOpt = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -109,6 +113,36 @@ class MainActivity : FlutterActivity() {
                 mapOf("name" to "input", "value" to inputPer.toString())
             )
         }
+        requestIgnoreBatteryOptimizations()
+        resumeShareIfActive()
+    }
+
+    private fun requestIgnoreBatteryOptimizations() {
+        if (askedBatteryOpt || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return
+        }
+        val power = getSystemService(POWER_SERVICE) as PowerManager
+        if (power.isIgnoringBatteryOptimizations(packageName)) {
+            return
+        }
+        askedBatteryOpt = true
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+            })
+        } catch (e: Exception) {
+            Log.w("MainActivity", "battery optimization request failed", e)
+        }
+    }
+
+    private fun resumeShareIfActive() {
+        if (!MainService.shareActive(this) || MainService.isStart) {
+            return
+        }
+        val intent = Intent(this, MainService::class.java).apply {
+            action = ACT_INIT_MEDIA_PROJECTION_AND_SERVICE
+        }
+        ContextCompat.startForegroundService(this, intent)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
