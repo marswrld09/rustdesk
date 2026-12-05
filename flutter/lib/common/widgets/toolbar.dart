@@ -1243,14 +1243,17 @@ var togglePrivacyModeTime = DateTime.now().subtract(const Duration(hours: 1));
 
 List<TToggleMenu> toolbarPrivacyMode(
     RxString privacyModeState, BuildContext context, String id, FFI ffi) {
-  if (!screenProtectionEnabled()) {
-    return [];
-  }
   final ffiModel = ffi.ffiModel;
   final pi = ffiModel.pi;
   final sessionId = ffi.sessionId;
   final hasPrivacyModePermission =
       ffiModel.permissions['privacy_mode'] != false;
+
+  // Personal build / peer with privacy mode unsupported: hide the menu unless
+  // somehow still active (so the user can attempt turn-off).
+  if (!pi.features.privacyMode && privacyModeState.isEmpty) {
+    return [];
+  }
 
   // Backend revocation already attempts to turn privacy mode off.
   // Still keep this menu when privacy mode is active, so users can turn it off

@@ -54,7 +54,7 @@ typedef HandleMsgBox = Function(Map<String, dynamic> evt, String id);
 typedef ReconnectHandle = Function(OverlayDialogManager, SessionID, bool);
 final _constSessionId = Uuid().v4obj();
 // Empirical restart reconnect cadence: keep the last frame briefly and retry quickly.
-const _restartReconnectSilentDelaySecs = 5;
+const _restartReconnectSilentDelaySecs = 2; // personal build: resume faster after peer restart
 
 class CachedPeerData {
   Map<String, dynamic> updatePrivacyMode = {};
@@ -1093,10 +1093,13 @@ class FfiModel with ChangeNotifier {
     }
     _timer?.cancel();
     if (hasRetry) {
-      _timer = Timer(Duration(seconds: _reconnects), () {
+      // Personal build: reconnect quickly and keep the UI alive; cap backoff so
+      // a flaky link recovers within a few seconds instead of minutes.
+      final delaySecs = _reconnects.clamp(1, 8);
+      _timer = Timer(Duration(seconds: delaySecs), () {
         reconnect(dialogManager, sessionId, false);
       });
-      _reconnects *= 2;
+      _reconnects = (_reconnects * 2).clamp(1, 8);
     } else {
       _reconnects = 1;
       _offlineReconnectStartTime = null;
@@ -1188,6 +1191,8 @@ class FfiModel with ChangeNotifier {
     }
 
     if (waitForFirstImage.isFalse) return;
+    // A second show under the same tag would orphan the first overlay: no dismiss can reach it.
+    clearWaitingForImage(dialogManager, sessionId);
     dialogManager.show(
       (setState, close, context) => CustomAlertDialog(
           title: null,

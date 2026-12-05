@@ -51,7 +51,7 @@ delay:
 pub const FPS: u32 = 30;
 pub const MIN_FPS: u32 = 1;
 pub const MAX_FPS: u32 = 120;
-pub const INIT_FPS: u32 = 15;
+pub const INIT_FPS: u32 = 30; // personal build: start closer to target FPS
 const MIN_AUTO_FPS: u32 = 5;
 
 // Bitrate ratio constants for different quality levels
@@ -305,7 +305,7 @@ impl Default for VideoQoS {
     fn default() -> Self {
         VideoQoS {
             fps: FPS,
-            ratio: BR_BALANCED,
+            ratio: BR_BEST, // personal build: high quality floor; ABR still lowers on congestion
             users: Default::default(),
             displays: Default::default(),
             bitrate_store: 0,
@@ -681,17 +681,12 @@ impl VideoQoS {
             .filter(|q| *q != None)
             .max_by(|a, b| a.unwrap_or_default().0.cmp(&b.unwrap_or_default().0))
             .flatten()
-            .unwrap_or((0, Quality::Balanced))
+            .unwrap_or((0, Quality::Best)) // personal build default when no peer quality set
             .1
     }
 
-    // Lowest bitrate ratio for the selected quality.
-    // Best holds the codec table's native rate (ratio 1.0, about 2.1 Mbps at
-    // 1080p). Past that floor, congestion lowers the frame rate instead of
-    // softening the picture. Other presets keep a higher absolute floor than
-    // the old 0.1 ratio so a weak link cannot collapse them to a blur.
+    // Lowest ratio the latest quality allows: keeps about 1Mbps at high resolutions.
     fn min_ratio(&self) -> f32 {
-        const QUALITY_FLOOR: f32 = 0.25;
         let current_bitrate = self.bitrate();
         let ratio_1mbps = if current_bitrate > 0 {
             Some((self.ratio * 1000.0 / current_bitrate as f32).max(BR_MIN_HIGH_RESOLUTION))
@@ -699,7 +694,16 @@ impl VideoQoS {
             None
         };
         match self.latest_quality() {
-            Quality::Best => 1.0,
+            Quality::Best => {
+                // Personal build: keep a higher ABR floor under Best quality.
+                let mut min = BR_BEST / 2.0;
+                if let Some(ratio_1mbps) = ratio_1mbps {
+                    if min > ratio_1mbps {
+                        min = ratio_1mbps;
+                    }
+                }
+                min.max(BR_MIN)
+            }
             Quality::Balanced => {
                 let mut min = (BR_BALANCED / 2.0).min(0.4);
                 if let Some(ratio_1mbps) = ratio_1mbps {
@@ -707,9 +711,9 @@ impl VideoQoS {
                         min = ratio_1mbps;
                     }
                 }
-                min.max(QUALITY_FLOOR)
+                min.max(BR_MIN_HIGH_RESOLUTION)
             }
-            Quality::Low | Quality::Custom(_) => QUALITY_FLOOR,
+            Quality::Low | Quality::Custom(_) => BR_MIN_HIGH_RESOLUTION,
         }
     }
 

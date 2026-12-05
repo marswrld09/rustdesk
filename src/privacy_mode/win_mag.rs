@@ -6,6 +6,7 @@ pub use super::win_topmost_window::PrivacyModeImpl;
 
 pub(super) const PRIVACY_MODE_IMPL: &str = super::PRIVACY_MODE_IMPL_WIN_MAG;
 
+#[allow(dead_code)] // personal build: Mag privacy capturer unused
 pub fn create_capturer(
     privacy_mode_id: i32,
     origin: (i32, i32),

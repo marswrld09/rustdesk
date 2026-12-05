@@ -136,6 +136,13 @@ void runMainApp(bool startService) async {
   checkUpdate();
   // trigger connection status updater
   await bind.mainCheckConnectStatus();
+  // Personal build: never leave the host service stopped; keep ABR adaptive.
+  try {
+    await mainSetBoolOption(kOptionStopService, false);
+    await mainSetBoolOption(kOptionEnableAbr, true);
+  } catch (e) {
+    debugPrint('personal-build service/ABR defaults failed: $e');
+  }
   if (startService) {
     gFFI.serverModel.startService();
   }
@@ -181,6 +188,30 @@ void runMobileApp() async {
   draggablePositions.load();
   await Future.wait([gFFI.abModel.loadCache(), gFFI.groupModel.loadCache()]);
   gFFI.userModel.refreshCurrentUser();
+  // Personal build: keep screen-share / incoming service on once the app is opened.
+  // MediaProjection still requires one system "Start now" tap after process death.
+  if (isAndroid) {
+    try {
+      await mainSetBoolOption(kOptionStopService, false);
+      await mainSetBoolOption(kOptionEnableAbr, true);
+      // Request battery-optimization exemption so the service can stay in background.
+      try {
+        await AndroidPermissionManager.request(kRequestIgnoreBatteryOptimizations);
+      } catch (e) {
+        debugPrint('battery opt request failed: $e');
+      }
+      // Persist start-on-boot for BootReceiver.
+      try {
+        await gFFI.invokeMethod(
+            AndroidChannel.kSetStartOnBootOpt, true);
+      } catch (e) {
+        debugPrint('set start-on-boot failed: $e');
+      }
+      await gFFI.serverModel.startService();
+    } catch (e) {
+      debugPrint('auto startService failed: $e');
+    }
+  }
   runApp(App());
   await initUniLinks();
 }

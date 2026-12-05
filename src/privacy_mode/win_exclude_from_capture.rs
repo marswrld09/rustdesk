@@ -4,6 +4,7 @@ pub use super::win_topmost_window::PrivacyModeImpl;
 
 pub(super) const PRIVACY_MODE_IMPL: &str = super::PRIVACY_MODE_IMPL_WIN_EXCLUDE_FROM_CAPTURE;
 
+#[allow(dead_code)] // personal build: privacy mode disabled
 pub(super) fn is_supported() -> bool {
     // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity
     // https://en.wikipedia.org/wiki/Windows_10_version_history

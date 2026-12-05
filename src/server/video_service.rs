@@ -321,54 +321,29 @@ pub fn new(source: VideoSource, idx: usize) -> GenericService {
 
 // Capturer object is expensive, avoiding to create it frequently.
 fn create_capturer(
-    privacy_mode_id: i32,
+    _privacy_mode_id: i32,
     display: Display,
     _current: usize,
     _portable_service_running: bool,
 ) -> ResultType<Box<dyn TraitCapturer>> {
-    #[cfg(not(windows))]
-    let c: Option<Box<dyn TraitCapturer>> = None;
+    // Personal build: Privacy Mode disabled — never select the Magnifier capturer
+    // path (was: win_mag::create_capturer when privacy_mode_id > 0).
     #[cfg(windows)]
-    let mut c: Option<Box<dyn TraitCapturer>> = None;
-    if privacy_mode_id > 0 {
-        #[cfg(windows)]
-        {
-            // Windows Mode 1 can cover every local monitor with overlay windows,
-            // but the legacy magnifier capture backend is still single-monitor
-            // constrained. Keep display-switch gating aligned with that backend
-            // limit, not just the overlay coverage.
-            if let Some(c1) = crate::privacy_mode::win_mag::create_capturer(
-                privacy_mode_id,
-                display.origin(),
-                display.width(),
-                display.height(),
-            )? {
-                c = Some(Box::new(c1));
-            }
-        }
+    {
+        log::debug!("Create capturer dxgi|gdi");
+        return crate::portable_service::client::create_capturer(
+            _current,
+            display,
+            _portable_service_running,
+        );
     }
-
-    match c {
-        Some(c1) => return Ok(c1),
-        None => {
-            #[cfg(windows)]
-            {
-                log::debug!("Create capturer dxgi|gdi");
-                return crate::portable_service::client::create_capturer(
-                    _current,
-                    display,
-                    _portable_service_running,
-                );
-            }
-            #[cfg(not(windows))]
-            {
-                log::debug!("Create capturer from scrap");
-                return Ok(Box::new(
-                    Capturer::new(display).with_context(|| "Failed to create capturer")?,
-                ));
-            }
-        }
-    };
+    #[cfg(not(windows))]
+    {
+        log::debug!("Create capturer from scrap");
+        return Ok(Box::new(
+            Capturer::new(display).with_context(|| "Failed to create capturer")?,
+        ));
+    }
 }
 
 // This function works on privacy mode. Windows only for now.
