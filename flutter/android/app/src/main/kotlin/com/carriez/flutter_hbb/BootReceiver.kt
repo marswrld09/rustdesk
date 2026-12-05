@@ -22,7 +22,7 @@ class BootReceiver : BroadcastReceiver() {
         if (Intent.ACTION_BOOT_COMPLETED == intent.action || DEBUG_BOOT_COMPLETED == intent.action) {
             // check SharedPreferences config
             val prefs = context.getSharedPreferences(KEY_SHARED_PREFERENCES, FlutterActivity.MODE_PRIVATE)
-            if (!prefs.getBoolean(KEY_START_ON_BOOT_OPT, false)) {
+            if (!prefs.getBoolean(KEY_START_ON_BOOT_OPT, true)) { // personal build: default on
                 Log.d(logTag, "KEY_START_ON_BOOT_OPT is false")
                 return
             }

@@ -389,6 +389,11 @@ pub fn session_toggle_option(session_id: SessionID, value: String) {
 }
 
 pub fn session_toggle_privacy_mode(session_id: SessionID, impl_key: String, on: bool) {
+    // Personal build: refuse turning privacy mode on; still allow turn-off.
+    if on {
+        log::warn!("Privacy mode is disabled in this build (ignore turn-on request)");
+        return;
+    }
     if let Some(session) = sessions::get_session_by_session_id(&session_id) {
         session.toggle_privacy_mode(impl_key, on);
     }

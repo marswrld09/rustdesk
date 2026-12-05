@@ -58,8 +58,8 @@ const val MIME_TYPE = MediaFormat.MIMETYPE_VIDEO_VP9
 
 const val MAX_SCREEN_SIZE = 1200
 
-const val VIDEO_KEY_BIT_RATE = 1024_000
-const val VIDEO_KEY_FRAME_RATE = 30
+const val VIDEO_KEY_BIT_RATE = 4_000_000 // personal build: higher capture floor
+const val VIDEO_KEY_FRAME_RATE = 60
 
 class MainService : Service() {
 
@@ -347,6 +347,14 @@ class MainService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d("whichService", "this service: ${Thread.currentThread()}")
         super.onStartCommand(intent, flags, startId)
+        // Keep a persistent notification so the process stays alive across link drops.
+        // MediaProjection itself cannot silently resume after a full process kill —
+        // the user must tap "Start now" once; we only relaunch the service shell.
+        try {
+            createForegroundNotification()
+        } catch (e: Exception) {
+            Log.e(logTag, "createForegroundNotification failed: $e")
+        }
         if (intent?.action == ACT_INIT_MEDIA_PROJECTION_AND_SERVICE) {
             if (intent.getBooleanExtra(EXT_INIT_FROM_BOOT, false)) {
                 FFI.startService()
@@ -361,8 +369,13 @@ class MainService : Service() {
                 Log.d(logTag, "getParcelableExtra intent null, invoke requestMediaProjection")
                 requestMediaProjection()
             }
+        } else if (intent == null) {
+            // START_STICKY redelivery with a null intent after process death:
+            // stay in foreground; capture will need a fresh MediaProjection grant.
+            Log.d(logTag, "sticky restart without MediaProjection intent — service kept alive")
         }
-        return START_NOT_STICKY // don't use sticky (auto restart), the new service (from auto restart) will lose control
+        // Personal build: prefer sticky so the service shell comes back after OOM/kill.
+        return START_STICKY
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

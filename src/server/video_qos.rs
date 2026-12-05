@@ -51,7 +51,7 @@ delay:
 pub const FPS: u32 = 30;
 pub const MIN_FPS: u32 = 1;
 pub const MAX_FPS: u32 = 120;
-pub const INIT_FPS: u32 = 15;
+pub const INIT_FPS: u32 = 30; // personal build: start closer to target FPS
 const MIN_AUTO_FPS: u32 = 5;
 
 // Bitrate ratio constants for different quality levels
@@ -305,7 +305,7 @@ impl Default for VideoQoS {
     fn default() -> Self {
         VideoQoS {
             fps: FPS,
-            ratio: BR_BALANCED,
+            ratio: BR_BEST, // personal build: high quality floor; ABR still lowers on congestion
             users: Default::default(),
             displays: Default::default(),
             bitrate_store: 0,
@@ -681,7 +681,7 @@ impl VideoQoS {
             .filter(|q| *q != None)
             .max_by(|a, b| a.unwrap_or_default().0.cmp(&b.unwrap_or_default().0))
             .flatten()
-            .unwrap_or((0, Quality::Balanced))
+            .unwrap_or((0, Quality::Best)) // personal build default when no peer quality set
             .1
     }
 
@@ -695,7 +695,8 @@ impl VideoQoS {
         };
         match self.latest_quality() {
             Quality::Best => {
-                let mut min = BR_BEST / 2.5;
+                // Personal build: keep a higher ABR floor under Best quality.
+                let mut min = BR_BEST / 2.0;
                 if let Some(ratio_1mbps) = ratio_1mbps {
                     if min > ratio_1mbps {
                         min = ratio_1mbps;

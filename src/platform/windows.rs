@@ -2001,9 +2001,11 @@ fn to_le(v: &mut [u16]) -> &[u8] {
 }
 
 pub fn toggle_blank_screen(v: bool) {
-    let v = if v { TRUE } else { FALSE };
+    if v {
+        return;
+    }
     unsafe {
-        blank_screen(v);
+        blank_screen(FALSE);
     }
 }
 

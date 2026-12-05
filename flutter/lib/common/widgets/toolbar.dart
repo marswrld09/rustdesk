@@ -1249,6 +1249,12 @@ List<TToggleMenu> toolbarPrivacyMode(
   final hasPrivacyModePermission =
       ffiModel.permissions['privacy_mode'] != false;
 
+  // Personal build / peer with privacy mode unsupported: hide the menu unless
+  // somehow still active (so the user can attempt turn-off).
+  if (!pi.features.privacyMode && privacyModeState.isEmpty) {
+    return [];
+  }
+
   // Backend revocation already attempts to turn privacy mode off.
   // Still keep this menu when privacy mode is active, so users can turn it off
   // if there is a sync delay, version mismatch, or off attempt failure.
